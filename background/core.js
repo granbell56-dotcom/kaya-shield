@@ -15,6 +15,9 @@ api.webRequest.onBeforeRequest.addListener(d=>{if(!cfg.enabled||!cfg.modules.net
 api.runtime.onMessage.addListener((m,s)=> (async()=>{await ready;
  if(m?.type==="KAYA_EVENT"){if(!cfg.enabled)return {block:false};const v=classify(m.url||"",m.resourceType||"");const mod=m.module||"Page Guardian";const enabled=cfg.modules[m.moduleKey||"redirects"]!==false;const block=enabled&&!!v&&cfg.mode!=="OBSERVATION"&&(v.level==="high"||cfg.mode==="STRICT");await emit({...m,module:mod,domain:domain(m.url),reason:v?.reason||m.reason||"Observation DOM",action:block?"blocked":"observed",result:block?"prévention côté page":"détection uniquement",tabId:s.tab?.id});return {block};}
  if(m?.type==="GET_STATE")return structuredClone(cfg);
+ if(m?.type==="SITE_ACCESS_STATUS")return {granted:await api.permissions.contains({origins:["<all_urls>"]})};
+ if(m?.type==="REQUEST_SITE_ACCESS"){const granted=await api.permissions.request({origins:["<all_urls>"]});return {granted};}
+ if(m?.type==="REVOKE_SITE_ACCESS"){const removed=await api.permissions.remove({origins:["<all_urls>"]});return {removed};}
  if(m?.type==="SETTINGS"){if(m.enabled!==undefined)cfg.enabled=!!m.enabled;if(["AUTO","STRICT","OBSERVATION","CUSTOM"].includes(m.mode))cfg.mode=m.mode;if(m.modules)cfg.modules={...cfg.modules,...m.modules};if(Array.isArray(m.allow))cfg.allow=m.allow;if(Array.isArray(m.block))cfg.block=m.block;if(Array.isArray(m.customRules))cfg.customRules=m.customRules;await persist();return {ok:true};}
  if(m?.type==="CLEAR_LOGS"){cfg.logs=[];await persist();return {ok:true};}
  if(m?.type==="INSPECT_PAGE"){const tab=s.tab;if(!tab?.id)return {error:"Onglet indisponible"};try{return await api.tabs.sendMessage(tab.id,{type:"PAGE_REPORT"})}catch{return {error:"Inspection indisponible pour cet onglet"};}}
