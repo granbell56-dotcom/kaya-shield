@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KAYA Shield",
-  "version": "0.3.0",
-  "description": "Protection locale configurable pour tous les sites, avec accès accordé par l’utilisateur.",
+  "version": "0.4.0",
+  "description": "Protection locale configurable pour les sites autorisés.",
   "permissions": ["storage", "webRequest", "webRequestBlocking", "tabs", "alarms", "browsingData"],
   "optional_permissions": ["<all_urls>"],
   "host_permissions": [],
