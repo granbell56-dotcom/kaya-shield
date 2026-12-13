@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
   "name": "KAYA Shield",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Protection locale configurable pour Anime-Sama.",
   "permissions": ["storage", "webRequest", "webRequestBlocking", "tabs", "alarms", "browsingData"],
-  "host_permissions": ["*://anime-sama.*/*", "*://*.anime-sama.*/*"],
+  "host_permissions": ["*://anime-sama.*/ *", "*://*.anime-sama.*/ *"],
   "background": {"scripts": ["background/core.js"]},
   "action": {"default_title": "KAYA Shield", "default_popup": "ui/popup.html"},
   "options_ui": {"page": "ui/options.html", "open_in_tab": true},
-  "content_scripts": [{"matches": ["*://anime-sama.*/*", "*://*.anime-sama.*/*"], "js": ["content/page-guard.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true}],
+  "content_scripts": [{"matches": ["*://anime-sama.*/ *", "*://*.anime-sama.*/ *"], "js": ["content/page-guard.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true}],
   "browser_specific_settings": {"gecko": {"id": "kaya-shield@local", "strict_min_version": "128.0"}}
 }
