@@ -47,8 +47,11 @@
   $("mode").onchange = async () => { await api.runtime.sendMessage({type: "SETTINGS", mode: $("mode").value}); refresh(); };
   $("tg").onclick = async () => { await api.runtime.sendMessage({type: "SETTINGS", enabled: !state?.enabled}); refresh(); };
   $("opt").onclick = () => api.runtime.sendMessage({type: "OPEN_OPTIONS"});
-  api.runtime.onMessage.addListener(msg => { if (msg?.type === "EVENT_ADDED") refresh(); });
-  setInterval(refresh, 3000);
+  // Rafraîchissement groupé : évite de recopier tout l'état à chaque évènement et toutes les 3 s dans chaque onglet.
+  let t = null;
+  const soon = () => { if (!t) t = setTimeout(() => { t = null; void refresh(); }, 1000); };
+  api.runtime.onMessage.addListener(msg => { if (msg?.type === "EVENT_ADDED") soon(); });
+  setInterval(() => { if ($("box").classList.contains("open")) void refresh(); }, 5000);
   const mount = () => { if (document.documentElement && !host.isConnected) document.documentElement.appendChild(host); };
   mount(); void refresh();
 })();

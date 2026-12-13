@@ -11,7 +11,7 @@ Extension de protection locale pour les sites auxquels Firefox lui accorde l’a
 ## Ce que fait cette version
 - Dashboard plein écran avec activité récente, journal filtrable/exportable, réglages, modules et inspecteur.
 - Paramètres et événements stockés localement; les pages popup/dashboard ne servent pas de stockage éphémère.
-- Blocage réseau des domaines/signatures connus via `webRequest`, lorsqu’autorisé par la version/canal Firefox et les permissions.
+- Blocage réseau des domaines/signatures connus via `declarativeNetRequest` (règles statiques + dynamiques); `webRequest` ne sert qu’à observer et journaliser.
 - Détections limitées côté page. Les affectations arbitraires de `location`, certaines redirections serveur et scripts déjà exécutés ne sont pas universellement interceptables.
 
 ## Limites importantes

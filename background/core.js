@@ -4,7 +4,8 @@ const api = globalThis.browser;
 const BASE = {enabled: true, mode: "AUTO", modules: {network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true}, allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"], customRules: [], logs: [], stats: {analyzed: 0, blocked: 0, observed: 0}};
 let cfg = {...BASE, modules: {...BASE.modules}, stats: {...BASE.stats}};
 const domain = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ""; } };
-const match = (h, r) => { r = String(r || "").trim().toLowerCase().replace(/^\*\./, ""); return !!r && (h === r || h.endsWith("." + r)); };
+// Une règle sans point (ex. "anime-sama") est comparée à chaque libellé du nom d'hôte.
+const match = (h, r) => { r = String(r || "").trim().toLowerCase().replace(/^\*\./, ""); if (!r) return false; return r.includes(".") ? (h === r || h.endsWith("." + r)) : h.split(".").includes(r); };
 
 async function init() {
   const d = await api.storage.local.get(Object.keys(BASE));
@@ -33,7 +34,9 @@ async function syncDnr() {
     const old = await api.declarativeNetRequest.getDynamicRules();
     const allowRules = cfg.allow.filter(d => d.includes(".")).slice(0, 200).map((d, i) => ({id: 1000 + i, priority: 10, action: {type: "allowAllRequests"}, condition: {requestDomains: [d.replace(/^\*\./, "")], resourceTypes: ["main_frame", "sub_frame"]}}));
     const extraBlock = cfg.block.filter(d => !BASE.block.includes(d) && d.includes(".")).slice(0, 500).map((d, i) => ({id: 5000 + i, priority: 1, action: {type: "block"}, condition: {requestDomains: [d.replace(/^\*\./, "")]}}));
-    await api.declarativeNetRequest.updateDynamicRules({removeRuleIds: old.map(r => r.id), addRules: on ? [...allowRules, ...extraBlock] : []});
+    // Domaines de la liste intégrée retirés par l'utilisateur : le jeu statique les bloquerait encore, on les ré-autorise.
+    const unblock = BASE.block.filter(d => !cfg.block.includes(d)).map((d, i) => ({id: 3000 + i, priority: 2, action: {type: "allow"}, condition: {requestDomains: [d]}}));
+    await api.declarativeNetRequest.updateDynamicRules({removeRuleIds: old.map(r => r.id), addRules: on ? [...allowRules, ...unblock, ...extraBlock] : []});
   } catch (e) { console.error("KAYA Shield: DNR indisponible", e); }
 }
 
@@ -59,7 +62,8 @@ async function emit(e) {
 }
 
 // webRequest ne sert qu'à observer/journaliser (le blocage réel est assuré par DNR).
-function networkListener(d) {
+async function networkListener(d) {
+  await ready; // évite de classer avec la config par défaut avant le chargement du stockage
   if (!cfg.enabled || !cfg.modules.network) return;
   cfg.stats.analyzed++; persist();
   const v = classify(d.url, d.type);
@@ -93,8 +97,8 @@ api.runtime.onMessage.addListener((m, s) => (async () => {
     return {ok: true};
   }
   if (m?.type === "CLEAR_LOGS") { cfg.logs = []; await persist(true); return {ok: true}; }
-  if (m?.type === "PAGE_REPORT_REQUEST") { try { return await api.tabs.sendMessage(m.tabId, {type: "PAGE_REPORT"}); } catch { return {error: "Inspection indisponible dans cet onglet"}; } }
-  if (m?.type === "UNREGISTER_SW") { if (!m.confirmed) return {error: "Confirmation requise"}; try { return await api.tabs.sendMessage(m.tabId, {type: "UNREGISTER_SW", scope: m.scope}); } catch { return {error: "Page inaccessible"}; } }
+  if (m?.type === "PAGE_REPORT_REQUEST") { try { return await api.tabs.sendMessage(m.tabId, {type: "PAGE_REPORT"}, {frameId: 0}); } catch { return {error: "Inspection indisponible dans cet onglet"}; } }
+  if (m?.type === "UNREGISTER_SW") { if (!m.confirmed) return {error: "Confirmation requise"}; try { return await api.tabs.sendMessage(m.tabId, {type: "UNREGISTER_SW", scope: m.scope}, {frameId: 0}); } catch { return {error: "Page inaccessible"}; } }
   if (m?.type === "CLEAR_SITE_CACHE") { if (!m.confirmed) return {error: "Confirmation requise"}; const t = await api.tabs.get(m.tabId); if (!/^https?:/.test(t.url || "")) return {error: "Origine inaccessible"}; await api.browsingData.removeCache({origins: [new URL(t.url).origin]}); return {ok: true}; }
 })());
 
