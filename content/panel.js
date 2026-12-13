@@ -23,7 +23,14 @@
     li.b{color:#ff7675}
     select,button{font-size:11px;background:#1e2130;color:#fff;border:1px solid #333;border-radius:6px;padding:3px 6px;cursor:pointer}
     .row{display:flex;gap:6px;margin-bottom:8px}
+    .toasts{display:flex;flex-direction:column;gap:6px;align-items:flex-end;margin-bottom:8px;pointer-events:none}
+    .toast{max-width:300px;background:#14161f;color:#fff;border:1px solid #2ecc71;border-left:4px solid #2ecc71;border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 6px 20px #0009;animation:in .2s ease-out}
+    .toast b{display:block;font-size:12px;color:#2ecc71;margin-bottom:2px}
+    .toast span{display:block;font-size:11px;color:#c9c9d6;word-break:break-all}
+    @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:reduce){.toast{animation:none}}
   </style>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
   <div class="box" id="box">
     <h4><span>KAYA SHIELD</span><span id="st"></span></h4>
     <div class="g"><div><b id="a">0</b>analysées</div><div><b id="b">0</b>bloquées</div><div><b id="o">0</b>détectées</div></div>
@@ -50,7 +57,23 @@
   // Rafraîchissement groupé : évite de recopier tout l'état à chaque évènement et toutes les 3 s dans chaque onglet.
   let t = null;
   const soon = () => { if (!t) t = setTimeout(() => { t = null; void refresh(); }, 1000); };
-  api.runtime.onMessage.addListener(msg => { if (msg?.type === "EVENT_ADDED") soon(); });
+  // Preuve visible : une notification brève à chaque élément réellement neutralisé.
+  const labels = {popup: "Pop-up bloqué", redirect: "Redirection bloquée", tracker: "Pisteur bloqué", resource: "Élément publicitaire retiré", iframe: "Cadre retiré", ad: "Publicité bloquée", signature: "Publicité bloquée", domain: "Domaine bloqué"};
+  const recent = new Map();
+  function toast(ev) {
+    const key = (ev.category || "") + (ev.domain || ev.url || "");
+    const now = Date.now();
+    if (now - (recent.get(key) || 0) < 3000) return; // évite la rafale de notifications identiques
+    recent.set(key, now);
+    const box = $("toasts");
+    while (box.children.length >= 3) box.firstChild.remove();
+    const d = document.createElement("div"); d.className = "toast";
+    const b = document.createElement("b"); b.textContent = "🛡 " + (labels[ev.category] || "Parasite bloqué");
+    const sp = document.createElement("span"); sp.textContent = ev.domain || String(ev.url || "").slice(0, 80);
+    d.append(b, sp); box.appendChild(d);
+    setTimeout(() => d.remove(), 4500);
+  }
+  api.runtime.onMessage.addListener(msg => { if (msg?.type === "EVENT_ADDED") { if (msg.event?.action === "blocked" && state?.enabled !== false) toast(msg.event); soon(); } });
   setInterval(() => { if ($("box").classList.contains("open")) void refresh(); }, 5000);
   const mount = () => { if (document.documentElement && !host.isConnected) document.documentElement.appendChild(host); };
   mount(); void refresh();

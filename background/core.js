@@ -51,6 +51,20 @@ function classify(url, type = "") {
   return null;
 }
 
+// Pastille sur l'icône : nombre d'éléments bloqués dans l'onglet courant (remis à zéro à chaque nouvelle page).
+const tabCount = new Map();
+function badge(tabId) {
+  const n = tabCount.get(tabId) || 0;
+  try {
+    api.action.setBadgeText({tabId, text: n ? String(n) : ""}).catch(() => {});
+    api.action.setBadgeBackgroundColor({tabId, color: "#6c5ce7"}).catch(() => {});
+  } catch {}
+}
+try {
+  api.tabs.onUpdated.addListener((id, ch) => { if (ch.status === "loading" && ch.url) { tabCount.delete(id); badge(id); } });
+  api.tabs.onRemoved.addListener(id => tabCount.delete(id));
+} catch {}
+
 async function emit(e) {
   await ready;
   const row = {id: crypto.randomUUID?.() || String(Date.now() + Math.random()), time: new Date().toISOString(), ...e};
@@ -58,7 +72,10 @@ async function emit(e) {
   if (row.action === "blocked") cfg.stats.blocked++; else if (row.action === "observed") cfg.stats.observed++;
   persist();
   api.runtime.sendMessage({type: "EVENT_ADDED", event: row}).catch(() => {});
-  if (e.tabId >= 0) api.tabs.sendMessage(e.tabId, {type: "EVENT_ADDED"}).catch(() => {});
+  if (e.tabId >= 0) {
+    if (row.action === "blocked") { tabCount.set(e.tabId, (tabCount.get(e.tabId) || 0) + 1); badge(e.tabId); }
+    api.tabs.sendMessage(e.tabId, {type: "EVENT_ADDED", event: row}).catch(() => {});
+  }
 }
 
 // webRequest ne sert qu'à observer/journaliser (le blocage réel est assuré par DNR).

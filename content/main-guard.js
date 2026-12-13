@@ -16,11 +16,30 @@
   const notify = (kind, url) => { try { window.dispatchEvent(new CustomEvent("kaya-shield-event", {detail: {kind, url: String(url || "")}})); } catch {} };
   const urlOf = i => { try { return typeof i === "string" ? i : i instanceof Request ? i.url : String(i); } catch { return ""; } };
 
+  // Dernier clic réel : sert à distinguer un lien voulu d'un clic détourné par une pub (overlay, onclick caché).
+  let lastClick = {t: -1e9, el: null};
+  window.addEventListener("click", e => { if (e.isTrusted) lastClick = {t: performance.now(), el: e.target}; }, true);
+  let opensThisClick = 0, lastOpenClickT = -1;
+  const originOf = u => { try { return new URL(String(u), location.href).origin; } catch { return ""; } };
+  // Le clic visait-il un vrai contrôle (lien vers cette même origine, bouton, champ) ?
+  const intended = u => {
+    const el = lastClick.el; if (!el || !el.closest) return false;
+    const a = el.closest("a[href]");
+    if (a) return originOf(a.href) === originOf(u);
+    return !!el.closest("button,input,select,summary,label,[role=button],[role=link]");
+  };
+
   const realOpen = window.open;
   window.open = function (url, ...rest) {
     const u = String(url || "");
     const noGesture = !(navigator.userActivation && navigator.userActivation.isActive);
-    if (on("popups") && (isBad(u) || noGesture)) { notify("popup", u || "about:blank"); return null; }
+    let block = on("popups") && (isBad(u) || noGesture);
+    if (!block && on("popups") && originOf(u) !== location.origin) {
+      // Pop-under typique : plusieurs ouvertures pour un seul clic, ou clic sur une zone qui n'est pas un lien vers cette destination.
+      if (lastOpenClickT === lastClick.t) opensThisClick++; else { opensThisClick = 1; lastOpenClickT = lastClick.t; }
+      if (opensThisClick > 1 || (cfg.mode === "STRICT" ? !(lastClick.el && lastClick.el.closest && lastClick.el.closest("a[href]") && intended(u)) : !intended(u))) block = true;
+    }
+    if (block) { notify("popup", u || "about:blank"); return null; }
     return realOpen.call(this, url, ...rest);
   };
 

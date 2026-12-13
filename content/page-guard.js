@@ -12,7 +12,7 @@
   const on = k => modules[k] !== false;
 
   // Le garde du monde MAIN ne peut pas lire le stockage : on lui transmet l'état courant (chaîne JSON, sûre entre mondes).
-  const pushConfig = () => { try { window.dispatchEvent(new CustomEvent("kaya-shield-config", {detail: JSON.stringify({active: active(), modules, block: blocked, allow})})); } catch {} };
+  const pushConfig = () => { try { window.dispatchEvent(new CustomEvent("kaya-shield-config", {detail: JSON.stringify({active: active(), mode, modules, block: blocked, allow})})); } catch {} };
 
   api.storage.local.get(["block", "allow", "enabled", "mode", "modules"]).then(d => {
     blocked = d.block || []; allow = d.allow || []; enabled = d.enabled !== false; mode = d.mode || "AUTO"; modules = d.modules || {};
