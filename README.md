@@ -1,36 +1,27 @@
 # KAYA Shield (Firefox MV3)
 
-Fondation indépendante, modulaire et locale d'une extension Firefox de protection pour Anime-Sama. Cette première version pose le Shield Core, le filtrage réseau précoce, le garde-page et le tableau de bord compact. Aucune donnée n'est envoyée à un serveur.
+Extension locale modulaire pour surveiller et filtrer Anime-Sama. Aucun serveur distant et aucun transfert de données. Manifest v3 ciblant Firefox (Gecko) 128+.
 
-## Installation de développement
+## Installation
+1. Télécharger/cloner le dépôt.
+2. Ouvrir `about:debugging#/runtime/this-firefox` dans Firefox.
+3. **Charger un module complémentaire temporaire…** → choisir `manifest.json`.
+4. Ouvrir Anime-Sama puis l’icône KAYA Shield. Le tableau de bord complet est accessible depuis la popup.
 
-1. Ouvrir `about:debugging#/runtime/this-firefox` dans Firefox.
-2. Cliquer sur **Charger un module complémentaire temporaire…** et sélectionner `manifest.json`.
-3. Visiter Anime-Sama, puis ouvrir l'icône KAYA Shield.
+## Fonctions présentes
+- Network Guardian via `webRequest.onBeforeRequest` : classification par domaine/signature, requête annulée avant téléchargement lorsque Firefox autorise `webRequestBlocking`.
+- Modes AUTO, STRICT, OBSERVATION et CUSTOM; domaines autorisés prioritaires, blocage des domaines explicites, listes personnalisées, interrupteurs de modules.
+- Page Guardian à `document_start`: liens/formulaires, détection de scripts et iframes, dimensions/visibilité, aperçu des scripts et MutationObserver.
+- Journal local plafonné, événements, statistiques et export JSON.
+- Inspecteur de page pour Service Workers, états, portée, scripts et ressources Cache Storage accessibles sur la page de même origine.
+- Désinscription de SW seulement après confirmation. Suppression du cache HTTP distincte, aussi confirmée.
+- Tableau de bord options, gestion de règles et paramètres.
 
-## Modes
-
-- **AUTO** : bloque les signatures et domaines publicitaires explicites à confiance élevée; les destinations inconnues sont laissées passer.
-- **STRICT** : actuellement même politique de confiance élevée; l'extension n'applique pas de blocage par simple domaine inconnu.
-- **OBSERVATION** : le filtre réseau n'annule pas les requêtes.
-- **PERSONNALISÉ** : réservé à la configuration indépendante des modules (interface initiale).
-
-## Limites et sécurité
-
-Le filtrage utilise `webRequest.onBeforeRequest` avec `webRequestBlocking` sur Firefox. La compatibilité et l'autorisation exacte MV3 peuvent varier selon la version et le canal Firefox; vérifier l'installation et la console d'extensions. Le garde-page fonctionne en monde isolé : il détecte des éléments et neutralise certains clics mais ne remplace pas une interception réseau. Il ne peut pas intercepter universellement `location.assign/replace`, les navigations internes de tous les iframes, ni contrôler des documents cross-origin. Une iframe externe n'est jamais considérée comme inspectée en profondeur. Aucun iframe n'est supprimé sur la seule base de son origine.
-
-Service workers et Cache Storage n'ont pas encore d'inspecteur intégré. Les pages web et l'extension ne partagent pas les caches d'origine; aucune désinscription automatique n'est effectuée. Les règles de domaines sont une fondation statique dans cette version.
-
-## Structure
-
-- `background/core.js` : configuration, classification, filtrage réseau, journal local, API de messages.
-- `content/page-guard.js` : surveillance DOM en démarrage document, clics ciblés et iframes observables.
-- `ui/` : popup et export des journaux.
+## Limites importantes
+« Complet » ne signifie pas contrôle absolu. Firefox/MV3 a des différences d’API et de permissions selon version/canal; si `webRequestBlocking` est refusé, les requêtes ne seront pas prébloquées. Le garde-page n’intercepte pas les affectations `location` universellement. Les pages privilégiées, autres onglets et contenus internes cross-origin sont hors de portée. La surveillance des iframes est indirecte quand elles sont cross-origin; elles ne sont jamais supprimées du seul fait de leur origine. Cache Storage et Service Workers sont consultés via l’origine/page active; aucune inspection du cache HTTP arbitraire ni désinscription automatique. Les règles heuristiques peuvent avoir des faux positifs.
 
 ## Permissions
+`storage`, `webRequest`, `webRequestBlocking`, `tabs`, `alarms`, `browsingData` et accès aux URL Anime-Sama déclarées. `browsingData` sert uniquement à la fonction de suppression du cache HTTP après confirmation. Pas de collecte distante.
 
-`storage`, `webRequest`, `webRequestBlocking`, `scripting`, `tabs`, et hôtes Anime-Sama déclarés. Le filtre réseau écoute les URL, mais ne lit pas le contenu des réponses. Réduire les hôtes après confirmation du domaine canonique utilisé par votre installation.
-
-## Développement
-
-Pas de dépendances npm ni de serveur distant. Avant toute distribution, tester avec les différentes pages/lecteurs utilisés, inspecter les erreurs dans `about:debugging`, vérifier le manifeste pour les versions Firefox ciblées et compléter les tests automatisés. Les journaux sont plafonnés et conservés en stockage local.
+## Validation requise
+Cette livraison est une base fonctionnelle étendue, pas une version certifiée: tester sur Firefox stable ciblé avec `about:debugging`, vérifier la console du background, la validité MV3, et tester chaque lecteur/iframe avant usage quotidien. Le dépôt n’inclut pas encore une suite d’intégration automatisée ni des permissions universelles pour des iframes externes.

@@ -1,25 +1,17 @@
-/* Isolated-world observer. It does not claim access to cross-origin iframe documents. */
-(() => {
-  const send = (type, url, detail = "") => browser.runtime.sendMessage({ type: "KAYA_EVENT", module: "Page Guardian", category: type, url: String(url || location.href), detail }).catch(() => {});
-  const suspicious = url => /doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|taboola\.com|outbrain\.com|popcash\.net|popads\.net|exoclick\.com|adsterra\.com|\/(pagead|gampad|adserver|popunder|tracking|analytics|pixel|beacon)(\/|\.|$)/i.test(String(url));
-  const scan = root => {
-    for (const el of root.querySelectorAll?.('script[src],iframe[src],img[src],a[href],meta[http-equiv="refresh" i]') || []) {
-      const url = el.src || el.href || el.content;
-      if (url && suspicious(url)) send(el.tagName === "IFRAME" ? "iframe" : el.tagName === "SCRIPT" ? "script" : "resource", url, "Ressource correspondant à une signature connue");
-      if (el.tagName === "IFRAME") {
-        const r = el.getBoundingClientRect();
-        send("iframe", el.src || "about:blank", JSON.stringify({ width: r.width, height: r.height, visible: !!(r.width && r.height) }));
-      }
-    }
-  };
-  const onClick = event => {
-    const a = event.composedPath().find(x => x?.tagName === "A" && x.href);
-    if (!a || !suspicious(a.href)) return;
-    event.preventDefault(); event.stopImmediatePropagation(); send("redirect", a.href, "Lien neutralisé avant navigation");
-  };
-  document.addEventListener("click", onClick, true);
-  const observer = new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1) { scan(n); if (n.matches?.("iframe")) scan(n.parentNode || document); } })));
-  observer.observe(document, { childList: true, subtree: true });
-  scan(document);
-  window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
+/* Isolated-world page observer. Cross-origin iframe internals remain inaccessible. */
+(()=>{
+ const signatures=/doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|taboola\.com|outbrain\.com|popcash\.net|popads\.net|exoclick\.com|adsterra\.com|\/(pagead|gampad|adserver|popunder|tracking|analytics|pixel|beacon)(\/|\.|$)/i;
+ const send=(category,url,detail="",moduleKey="redirects",resourceType="")=>browser.runtime.sendMessage({type:"KAYA_EVENT",module:"Page Guardian",moduleKey,category,url:String(url||location.href),detail,resourceType}).catch(()=>({block:false}));
+ const inspect=async url=>{try{return (await send("resource",url,"Signature connue","scripts"))?.block||false}catch{return false}};
+ const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:Math.round(r.width),height:Math.round(r.height),visible:!!(r.width&&r.height&&s.display!=="none"&&s.visibility!=="hidden"),display:s.display,visibility:s.visibility}};
+ const reportFrame=el=>send("iframe",el.src||"about:blank",JSON.stringify(visible(el)),"iframes","sub_frame");
+ const scan=root=>{for(const el of root.querySelectorAll?.('script[src],iframe[src],img[src],a[href],meta[http-equiv="refresh" i]')||[]){const url=el.src||el.href||el.content;if(url&&signatures.test(url))void inspect(url);if(el.tagName==="IFRAME")reportFrame(el);}};
+ document.addEventListener("click",async ev=>{const a=ev.composedPath().find(x=>x?.tagName==="A"&&x.href);if(!a)return;const result=await send("redirect",a.href,"Lien évalué avant navigation","redirects");if(result?.block){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+ document.addEventListener("submit",async ev=>{const f=ev.target;if(!f?.action)return;const result=await send("redirect",f.action,"Formulaire inspecté","redirects");if(result?.block){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+ window.addEventListener("message",()=>{},true);
+ const obs=new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1){scan(n);if(n.matches?.("iframe"))reportFrame(n);}})));
+ obs.observe(document,{childList:true,subtree:true});scan(document);
+ browser.runtime.onMessage.addListener(async m=>{if(m?.type==="PAGE_REPORT"||m?.type==="ORIGIN_REPORT"){const frames=[...document.querySelectorAll("iframe")].map(f=>({url:f.src||"about:blank",domain:(()=>{try{return new URL(f.src,location.href).hostname}catch{return ""}})(),...visible(f),sameOrigin:(()=>{try{return new URL(f.src,location.href).origin===location.origin}catch{return true}})()}));const scripts=[...document.scripts].map(x=>({url:x.src||"inline",domain:x.src?(()=>{try{return new URL(x.src).hostname}catch{return ""}})():location.hostname}));let workers=[],caches=[];if("serviceWorker" in navigator){workers=(await navigator.serviceWorker.getRegistrations()).map(r=>({scope:r.scope,active:r.active?.scriptURL||"",waiting:r.waiting?.scriptURL||"",installing:r.installing?.scriptURL||"",state:r.active?.state||r.waiting?.state||r.installing?.state||"unknown"}));}if("caches" in window){for(const name of await caches.keys()){const cache=await caches.open(name);for(const req of await cache.keys())caches.push({name,url:req.url});}}return {url:location.href,origin:location.origin,frames,scripts,workers,cacheResources:caches,limits:"Cache Storage et service workers de cette origine uniquement; aucune inspection cross-origin."};}
+ if(m?.type==="UNREGISTER_SW"){if(!m.scope||new URL(m.scope).origin!==location.origin)return {error:"Portée invalide"};const regs=await navigator.serviceWorker.getRegistrations();const reg=regs.find(x=>x.scope===m.scope);return reg?{ok:await reg.unregister()}:{error:"Service Worker introuvable"};}});
+ window.addEventListener("pagehide",()=>obs.disconnect(),{once:true});
 })();

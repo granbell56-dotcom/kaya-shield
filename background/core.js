@@ -1,55 +1,25 @@
-/* KAYA Shield Core — Firefox MV3. All data stays local. */
-const DEFAULTS = {
-  enabled: true, mode: "AUTO",
-  modules: { network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true },
-  allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"],
-  block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"],
-  logs: [], stats: { analyzed: 0, blocked: 0 }
-};
+/* KAYA Shield Core. Local-only. Firefox webRequestBlocking availability depends on build/channel. */
 const api = globalThis.browser;
-const state = { ...DEFAULTS };
-const now = () => new Date().toISOString();
-async function load() { Object.assign(state, await api.storage.local.get(DEFAULTS)); }
-async function save() { await api.storage.local.set(state); }
-function domain(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } }
-function classify(url) {
-  const host = domain(url);
-  if (!host || state.allow.some(x => host.includes(x))) return null;
-  if (state.block.some(x => host === x || host.endsWith(`.${x}`))) return { level: "high", reason: "Domaine publicitaire connu" };
-  if (/\/(pagead|gampad|adserver|popunder|tracking|analytics|pixel|beacon)(\/|\.|$)/i.test(url)) return { level: "high", reason: "Signature URL publicitaire / tracking" };
-  return null;
-}
-async function log(event) {
-  state.logs.unshift({ time: now(), ...event });
-  state.logs.length = Math.min(state.logs.length, 1500);
-  if (event.action === "blocked") state.stats.blocked++;
-  await save();
-}
-api.webRequest.onBeforeRequest.addListener(details => {
-  if (!state.enabled || !state.modules.network) return {};
-  state.stats.analyzed++;
-  const verdict = classify(details.url);
-  if (!verdict) { void save(); return {}; }
-  const block = state.mode !== "OBSERVATION" && verdict.level === "high";
-  void log({ module: "Network Guardian", type: details.type, url: details.url, domain: domain(details.url), reason: verdict.reason, action: block ? "blocked" : "observed", result: block ? "bloqué avant téléchargement" : "surveillé", tabId: details.tabId });
-  return block ? { cancel: true } : {};
-}, { urls: ["*://*/*"] });
-api.runtime.onMessage.addListener(async (message, sender) => {
-  if (message?.type === "KAYA_EVENT") {
-    if (!state.enabled) return;
-    const verdict = classify(message.url || "");
-    const block = !!verdict && state.mode !== "OBSERVATION" && verdict.level === "high";
-    await log({ ...message, module: message.module || "Page Guardian", domain: domain(message.url), reason: verdict?.reason || message.reason || "Surveillance comportementale", action: block ? "blocked" : "observed", result: block ? "neutralisé par le garde-page" : "détecté uniquement", tabId: sender.tab?.id });
-    return { block };
-  }
-  if (message?.type === "GET_STATE") return { enabled: state.enabled, mode: state.mode, modules: state.modules, stats: state.stats, logs: state.logs.slice(0, 300) };
-  if (message?.type === "SETTINGS") {
-    if (message.enabled !== undefined) state.enabled = !!message.enabled;
-    if (["AUTO", "STRICT", "OBSERVATION", "CUSTOM"].includes(message.mode)) state.mode = message.mode;
-    if (message.modules) state.modules = { ...state.modules, ...message.modules };
-    await save(); return { ok: true };
-  }
-  if (message?.type === "CLEAR_LOGS") { state.logs = []; await save(); return { ok: true }; }
-});
-api.runtime.onInstalled.addListener(() => void load());
-void load();
+const KEYS = ["enabled","mode","modules","allow","block","customRules","logs","stats"];
+const BASE = {enabled:true,mode:"AUTO",modules:{network:true,ads:true,redirects:true,popups:true,iframes:true,scripts:true,workers:true,cache:true},allow:["anime-sama","googlevideo.com","youtube.com","ytimg.com","gstatic.com","googleapis.com","recaptcha.net","cloudflare.com"],block:["doubleclick.net","googlesyndication.com","googleadservices.com","adnxs.com","taboola.com","outbrain.com","popcash.net","popads.net","propellerads.com","onclicka.com","trafficjunky.net","exoclick.com","adsterra.com"],customRules:[],logs:[],stats:{analyzed:0,blocked:0,observed:0}};
+let cfg={...BASE}; let ready;
+const time=()=>new Date().toISOString();
+const domain=u=>{try{return new URL(u).hostname.toLowerCase()}catch{return ""}};
+function matchDomain(host,rule){rule=String(rule||"").trim().toLowerCase().replace(/^\*\./,"");return !!rule&&(host===rule||host.endsWith("."+rule))}
+function classify(url,type="") {let host=domain(url); if(!host||cfg.allow.some(x=>matchDomain(host,x)))return null; const custom=cfg.customRules.find(x=>matchDomain(host,x.domain)); if(custom)return custom.action==="allow"?null:{level:"high",reason:"Règle utilisateur",category:"domain"}; if(cfg.block.some(x=>matchDomain(host,x)))return {level:"high",reason:"Domaine publicitaire connu",category:"ad"}; if(/\/(pagead|gampad|adserver|popunder|tracking|analytics|pixel|beacon)(\/|\.|$)/i.test(url))return {level:"high",reason:"Signature d’URL publicitaire/tracking",category:"signature"}; if(cfg.mode==="STRICT"&&/^(script|sub_frame|xmlhttprequest|ping)$/.test(type)&&/(^|[.-])(ads?|adserver|tracker|tracking|analytics|metrics|pixel)([.-]|$)/i.test(host))return {level:"medium",reason:"Hôte suspect en mode strict",category:"heuristic"};return null;}
+async function init(){const data=await api.storage.local.get(KEYS);cfg={...BASE,...data,modules:{...BASE.modules,...data.modules},stats:{...BASE.stats,...data.stats}};}
+ready=init();
+async function persist(){await api.storage.local.set(cfg)}
+async function emit(e){await ready;const item={id:crypto.randomUUID?.()||String(Date.now()+Math.random()),time:time(),...e};cfg.logs.unshift(item);cfg.logs.length=Math.min(cfg.logs.length,2000);if(item.action==="blocked")cfg.stats.blocked++;else if(item.action==="observed")cfg.stats.observed++;await persist();try{api.runtime.sendMessage({type:"EVENT_ADDED",event:item})}catch{} }
+api.webRequest.onBeforeRequest.addListener(d=>{if(!cfg.enabled||!cfg.modules.network)return {};cfg.stats.analyzed++;const v=classify(d.url,d.type);if(!v){void persist();return {};}const active=cfg.modules.ads;const block=active&&cfg.mode!=="OBSERVATION"&&(v.level==="high"||cfg.mode==="STRICT");void emit({module:"Network Guardian",category:v.category,type:d.type,url:d.url,domain:domain(d.url),reason:v.reason,action:block?"blocked":"observed",result:block?"annulé avant téléchargement":"surveillé",tabId:d.tabId});return block?{cancel:true}:{};},{urls:["<all_urls>"]});
+api.runtime.onMessage.addListener((m,s)=> (async()=>{await ready;
+ if(m?.type==="KAYA_EVENT"){if(!cfg.enabled)return {block:false};const v=classify(m.url||"",m.resourceType||"");const mod=m.module||"Page Guardian";const enabled=cfg.modules[m.moduleKey||"redirects"]!==false;const block=enabled&&!!v&&cfg.mode!=="OBSERVATION"&&(v.level==="high"||cfg.mode==="STRICT");await emit({...m,module:mod,domain:domain(m.url),reason:v?.reason||m.reason||"Observation DOM",action:block?"blocked":"observed",result:block?"prévention côté page":"détection uniquement",tabId:s.tab?.id});return {block};}
+ if(m?.type==="GET_STATE")return structuredClone(cfg);
+ if(m?.type==="SETTINGS"){if(m.enabled!==undefined)cfg.enabled=!!m.enabled;if(["AUTO","STRICT","OBSERVATION","CUSTOM"].includes(m.mode))cfg.mode=m.mode;if(m.modules)cfg.modules={...cfg.modules,...m.modules};if(Array.isArray(m.allow))cfg.allow=m.allow;if(Array.isArray(m.block))cfg.block=m.block;if(Array.isArray(m.customRules))cfg.customRules=m.customRules;await persist();return {ok:true};}
+ if(m?.type==="CLEAR_LOGS"){cfg.logs=[];await persist();return {ok:true};}
+ if(m?.type==="INSPECT_PAGE"){const tab=s.tab;if(!tab?.id)return {error:"Onglet indisponible"};try{return await api.tabs.sendMessage(tab.id,{type:"PAGE_REPORT"})}catch{return {error:"Inspection indisponible pour cet onglet"};}}
+ if(m?.type==="INSPECT_ORIGIN"){const tab=await api.tabs.get(m.tabId);if(!tab.url||!/^https?:/.test(tab.url))return {error:"Origine inaccessible"};try{return await api.tabs.sendMessage(tab.id,{type:"ORIGIN_REPORT"})}catch{return {error:"La page ne permet pas cette inspection"};}}
+ if(m?.type==="UNREGISTER_SW"){if(!m.confirmed)return {error:"Confirmation requise"};const tab=await api.tabs.get(m.tabId);try{return await api.tabs.sendMessage(tab.id,{type:"UNREGISTER_SW",scope:m.scope})}catch{return {error:"Désinscription non autorisée ou page inaccessible"};}}
+ if(m?.type==="CLEAR_SITE_CACHE"){if(!m.confirmed)return {error:"Confirmation requise"};const tab=await api.tabs.get(m.tabId);if(!tab.url||!/^https?:/.test(tab.url))return {error:"Origine inaccessible"};const origin=new URL(tab.url).origin;await api.browsingData.removeCache({origins:[origin]});return {ok:true,warning:"Suppression du cache HTTP de l’origine; Cache Storage n’est pas modifié."};}
+})());
+api.runtime.onInstalled.addListener(()=>{void ready.then(persist)});
