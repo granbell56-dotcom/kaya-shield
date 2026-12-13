@@ -1,0 +1,54 @@
+/* KAYA Shield : panneau flottant dynamique, isolé du site par un Shadow DOM. */
+(() => {
+  "use strict";
+  if (window.top !== window) return;
+  const api = globalThis.browser;
+  const host = document.createElement("div");
+  host.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:12px;bottom:12px;";
+  const root = host.attachShadow({mode: "closed"});
+  root.innerHTML = `
+  <style>
+    *{box-sizing:border-box;font-family:system-ui,sans-serif}
+    .pill{background:#14161f;color:#fff;border:1px solid #6c5ce7;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;display:flex;gap:8px;align-items:center;box-shadow:0 4px 16px #0008}
+    .dot{width:8px;height:8px;border-radius:50%;background:#2ecc71}
+    .dot.off{background:#e67e22}
+    .box{display:none;width:320px;max-height:380px;background:#14161f;color:#e8e8f0;border:1px solid #6c5ce7;border-radius:12px;padding:10px;box-shadow:0 8px 28px #000a;margin-bottom:8px}
+    .box.open{display:block}
+    h4{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+    .g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+    .g div{background:#1e2130;border-radius:8px;padding:6px;text-align:center;font-size:10px;color:#9aa}
+    .g b{display:block;font-size:16px;color:#fff}
+    ul{list-style:none;margin:0;padding:0;max-height:170px;overflow:auto;font-size:10px}
+    li{padding:3px 0;border-bottom:1px solid #262a3d;word-break:break-all}
+    li.b{color:#ff7675}
+    select,button{font-size:11px;background:#1e2130;color:#fff;border:1px solid #333;border-radius:6px;padding:3px 6px;cursor:pointer}
+    .row{display:flex;gap:6px;margin-bottom:8px}
+  </style>
+  <div class="box" id="box">
+    <h4><span>KAYA SHIELD</span><span id="st"></span></h4>
+    <div class="g"><div><b id="a">0</b>analysées</div><div><b id="b">0</b>bloquées</div><div><b id="o">0</b>détectées</div></div>
+    <div class="row"><select id="mode"><option>AUTO</option><option>STRICT</option><option>OBSERVATION</option></select><button id="tg">On/Off</button><button id="opt">Réglages</button></div>
+    <ul id="ev"></ul>
+  </div>
+  <div class="pill" id="pill"><span class="dot" id="dot"></span>KAYA <b id="pc">0</b></div>`;
+  const $ = id => root.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  let state = null;
+  async function refresh() {
+    try {
+      state = await api.runtime.sendMessage({type: "GET_STATE"});
+      $("a").textContent = state.stats.analyzed; $("b").textContent = state.stats.blocked; $("o").textContent = state.stats.observed;
+      $("pc").textContent = state.stats.blocked; $("mode").value = state.mode === "CUSTOM" ? "AUTO" : state.mode;
+      $("st").textContent = state.enabled ? "● ACTIF" : "● INACTIF"; $("dot").className = "dot" + (state.enabled ? "" : " off");
+      $("ev").innerHTML = state.logs.slice(0, 25).map(x => `<li class="${x.action === "blocked" ? "b" : ""}">${esc(x.time?.slice(11, 19))} · ${esc(x.action)} · ${esc(x.domain || x.url)}</li>`).join("");
+    } catch {}
+  }
+  $("pill").onclick = () => { $("box").classList.toggle("open"); void refresh(); };
+  $("mode").onchange = async () => { await api.runtime.sendMessage({type: "SETTINGS", mode: $("mode").value}); refresh(); };
+  $("tg").onclick = async () => { await api.runtime.sendMessage({type: "SETTINGS", enabled: !state?.enabled}); refresh(); };
+  $("opt").onclick = () => api.runtime.sendMessage({type: "OPEN_OPTIONS"});
+  api.runtime.onMessage.addListener(msg => { if (msg?.type === "EVENT_ADDED") refresh(); });
+  setInterval(refresh, 3000);
+  const mount = () => { if (document.documentElement && !host.isConnected) document.documentElement.appendChild(host); };
+  mount(); void refresh();
+})();

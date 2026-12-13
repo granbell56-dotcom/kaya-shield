@@ -1,0 +1,8 @@
+/* KAYA Shield : masquage des emplacements publicitaires courants. */
+iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adsterra"], iframe[src*="exoclick"],
+iframe[src*="popads"], iframe[src*="propellerads"], iframe[src*="adnxs"], iframe[src*="taboola"], iframe[src*="outbrain"],
+ins.adsbygoogle, [id^="google_ads"], [id^="div-gpt-ad"], [class*="ad-banner"], [class*="adsbox"],
+[id*="pop-under"], [class*="popunder"], a[href*="doubleclick.net"], a[href*="adsterra"], a[href*="exoclick"] {
+  display: none !important;
+  visibility: hidden !important;
+}
