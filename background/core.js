@@ -7,7 +7,18 @@ const domain = u => { try { return new URL(u).hostname.toLowerCase(); } catch { 
 // Une règle sans point (ex. "anime-sama") est comparée à chaque libellé du nom d'hôte.
 const match = (h, r) => { r = String(r || "").trim().toLowerCase().replace(/^\*\./, ""); if (!r) return false; return r.includes(".") ? (h === r || h.endsWith("." + r)) : h.split(".").includes(r); };
 
+// Liste intégrée (rules/ads.json, générée par tools/build-lists.py) : sert à classer/journaliser les requêtes.
+const bundled = new Set();
+async function loadBundled() {
+  try {
+    const rules = await (await fetch(api.runtime.getURL("rules/ads.json"))).json();
+    for (const r of rules) for (const d of r.condition?.requestDomains || []) bundled.add(d);
+  } catch (e) { console.error("KAYA Shield: liste intégrée illisible", e); }
+}
+const inBundled = h => { const p = h.split("."); for (let i = 0; i < p.length - 1; i++) if (bundled.has(p.slice(i).join("."))) return true; return false; };
+
 async function init() {
+  await loadBundled();
   const d = await api.storage.local.get(Object.keys(BASE));
   cfg = {...BASE, ...d, modules: {...BASE.modules, ...d.modules}, stats: {...BASE.stats, ...d.stats},
     logs: Array.isArray(d.logs) ? d.logs : [], allow: Array.isArray(d.allow) ? d.allow : BASE.allow,
@@ -46,6 +57,8 @@ function classify(url, type = "") {
   const c = cfg.customRules.find(x => match(host, x.domain));
   if (c) return c.action === "allow" ? null : {level: "high", reason: "Règle personnelle", category: "domain"};
   if (cfg.block.some(r => match(host, r))) return {level: "high", reason: "Domaine publicitaire référencé", category: "ad"};
+  // Liste intégrée, sauf si l'utilisateur a retiré ce domaine de sa liste de base.
+  if (inBundled(host) && !BASE.block.some(r => match(host, r) && !cfg.block.includes(r))) return {level: "high", reason: "Domaine publicitaire (liste intégrée)", category: "ad"};
   if (/\/(?:pagead|gampad|adserver|popunder)(?:\/|\.|$)/i.test(url)) return {level: "high", reason: "Signature d’URL publicitaire", category: "signature"};
   if (cfg.mode === "STRICT" && /^(script|sub_frame|xmlhttprequest|ping)$/.test(type) && /(^|[.-])(ads?|adserver|tracker|tracking|analytics|metrics|pixel)([.-]|$)/i.test(host)) return {level: "medium", reason: "Hôte suspect en mode strict", category: "heuristic"};
   return null;
