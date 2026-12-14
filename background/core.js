@@ -1,7 +1,7 @@
 /* KAYA Shield background : paramètres persistants, journalisation groupée, DNR + webRequest (journal). */
 "use strict";
 const api = globalThis.browser;
-const BASE = {enabled: true, mode: "AUTO", modules: {network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true}, allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"], customRules: [], logs: [], stats: {analyzed: 0, blocked: 0, observed: 0}};
+const BASE = {enabled: true, mode: "AUTO", modules: {network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true}, allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com", "korbo.fr"], customRules: [], logs: [], stats: {analyzed: 0, blocked: 0, observed: 0}};
 let cfg = {...BASE, modules: {...BASE.modules}, stats: {...BASE.stats}};
 const domain = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ""; } };
 // Une règle sans point (ex. "anime-sama") est comparée à chaque libellé du nom d'hôte.
