@@ -12,11 +12,14 @@
   const on = k => modules[k] !== false;
 
   // Le garde du monde MAIN ne peut pas lire le stockage : on lui transmet l'état courant (chaîne JSON, sûre entre mondes).
-  const pushConfig = () => { try { window.dispatchEvent(new CustomEvent("kaya-shield-config", {detail: JSON.stringify({active: active(), mode, modules, block: blocked, allow})})); } catch {} };
+  // Page autorisée (allow) : on lui retire le droit d'écrire dans le cache (Cache Storage, service workers) si le module « cache » est actif.
+  const lockCache = () => enabled && on("cache") && allow.some(r => m(location.hostname.toLowerCase(), r));
+  const pushConfig = () => { try { window.dispatchEvent(new CustomEvent("kaya-shield-config", {detail: JSON.stringify({active: active(), mode, modules, block: blocked, allow, lockCache: lockCache()})})); } catch {} };
 
   api.storage.local.get(["block", "allow", "enabled", "mode", "modules"]).then(d => {
     blocked = d.block || []; allow = d.allow || []; enabled = d.enabled !== false; mode = d.mode || "AUTO"; modules = d.modules || {};
-    pushConfig();
+    pushConfig(); applyCss();
+    if (document.readyState !== "loading") scan(document);
   });
   api.storage.onChanged.addListener(c => {
     if (c.block) blocked = c.block.newValue || [];
@@ -24,7 +27,7 @@
     if (c.enabled) enabled = c.enabled.newValue !== false;
     if (c.mode) mode = c.mode.newValue || "AUTO";
     if (c.modules) modules = c.modules.newValue || {};
-    if (c.block || c.allow || c.enabled || c.mode || c.modules) pushConfig();
+    if (c.block || c.allow || c.enabled || c.mode || c.modules) { pushConfig(); applyCss(); if (document.readyState !== "loading") scan(document); }
   });
 
   const send = (category, url, detail = "", key = "scripts", type = "", action = "observed") =>
@@ -35,20 +38,57 @@
   // Les événements du garde MAIN world sont relayés au background.
   window.addEventListener("kaya-shield-event", ev => {
     const d = ev.detail || {};
-    const map = {popup: "popups", redirect: "redirects", tracker: "scripts"};
-    void send(d.kind, d.url, "Bloqué dans la page", map[d.kind] || "scripts", "", "blocked");
+    const map = {popup: "popups", redirect: "redirects", tracker: "scripts", cache: "cache"};
+    void send(d.kind, d.url, d.kind === "cache" ? "Écriture en cache refusée (site autorisé)" : "Bloqué dans la page", map[d.kind] || "scripts", "", "blocked");
   });
 
+  // --- Masquage de TOUT élément qui référence un domaine bloqué (lien, image, cadre, script, attributs data-*, etc.).
+  const ATTRS = ["src", "href", "data-src", "data-href", "data-url", "data-lazy-src", "srcset", "poster", "action"];
+  const SEL = ATTRS.map(a => `[${a}]`).join(",") + ',meta[http-equiv="refresh" i]';
+  const seen = new WeakSet();
+  const badIn = (a, v) => { const parts = a === "srcset" ? v.split(",").map(x => x.trim().split(/\s+/)[0]) : [v]; return parts.find(x => x && isBad(x)) || ""; };
+  const badUrlOf = el => {
+    for (const a of ATTRS) { const v = el.getAttribute?.(a); if (v) { const b = badIn(a, v); if (b) return b; } }
+    if (el.tagName === "META") { const t = (el.getAttribute("content") || "").split(/url=/i)[1]; if (t && isBad(t.trim())) return t.trim(); }
+    return "";
+  };
+  // Si l'élément est seul dans son conteneur vide de texte (cadre de bannière), on masque aussi le conteneur.
+  const collapse = el => { let t = el; for (let i = 0; i < 2; i++) { const p = t.parentElement; if (!p || p === document.body || p === document.documentElement || p.children.length !== 1 || p.textContent.trim()) break; t = p; } return t; };
+  function hideEl(el, u) {
+    seen.add(el);
+    const tag = el.tagName.toLowerCase();
+    if (active() && (on("scripts") || on("ads"))) {
+      if (tag === "script" || tag === "iframe" || tag === "meta") el.remove();
+      else collapse(el).style.setProperty("display", "none", "important");
+      void send("resource", u, "Élément masqué (référence un domaine bloqué)", "scripts", tag, "blocked");
+    } else void send("resource", u, "Référence à un domaine bloqué", "scripts", tag);
+  }
+  function check(el) {
+    if (el.nodeType !== 1 || seen.has(el) || /^(HTML|BODY|HEAD|LINK|STYLE)$/.test(el.tagName)) return;
+    const u = badUrlOf(el);
+    if (u) { hideEl(el, u); return; }
+    if (el.tagName === "IFRAME" && on("iframes")) { seen.add(el); void send("iframe", el.src || "about:blank", JSON.stringify(visible(el)), "iframes", "sub_frame"); }
+  }
   function scan(root) {
-    for (const el of root.querySelectorAll?.('script[src],iframe[src],img[src],a[href],meta[http-equiv="refresh" i]') || []) {
-      const u = el.src || el.href || el.content;
-      if (!u) continue;
-      if (isBad(u)) {
-        if (active() && on("scripts") && (el.tagName === "SCRIPT" || el.tagName === "IFRAME" || el.tagName === "IMG")) { el.remove(); void send("resource", u, "Élément retiré", "scripts", el.tagName.toLowerCase(), "blocked"); continue; }
-        void send("resource", u, "Signature connue", "scripts", el.tagName.toLowerCase());
-      }
-      if (el.tagName === "IFRAME" && on("iframes")) void send("iframe", u || "about:blank", JSON.stringify(visible(el)), "iframes", "sub_frame");
-    }
+    if (root.nodeType === 1) check(root);
+    for (const el of root.querySelectorAll?.(SEL) || []) check(el);
+  }
+
+  // Feuille de style instantanée (avant même que le HTML soit analysé) pour les domaines bloqués connus.
+  let sheet = null, styleEl = null;
+  function applyCss() {
+    const doms = [...new Set(blocked.map(r => String(r || "").trim().toLowerCase().replace(/^\*\./, "")).filter(d => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !allow.some(a => m(d, a))))];
+    const css = active() && on("ads") && doms.length ? doms.map(d => ATTRS.map(a => `[${a}*="//${d}"],[${a}*=".${d}/"]`).join(",")).join(",") + "{display:none!important}" : "";
+    try {
+      if (!sheet) sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      return;
+    } catch {}
+    try {
+      if (!styleEl) { styleEl = document.createElement("style"); (document.head || document.documentElement).appendChild(styleEl); }
+      styleEl.textContent = css;
+    } catch {}
   }
 
   // Décision SYNCHRONE : preventDefault avant que le navigateur navigue.
@@ -64,16 +104,11 @@
     if (f?.action && isBad(f.action) && active() && on("redirects")) { ev.preventDefault(); ev.stopImmediatePropagation(); void send("redirect", f.action, "Formulaire bloqué", "redirects", "", "blocked"); }
   }, true);
 
-  const observer = new MutationObserver(ms => ms.forEach(r => r.addedNodes.forEach(n => {
-    if (n.nodeType !== 1) return;
-    if (n.matches?.("script[src],iframe[src],img[src]")) {
-      const u = n.src;
-      if (u && isBad(u) && active() && on("scripts")) { n.remove(); void send("resource", u, "Élément injecté retiré", "scripts", n.tagName.toLowerCase(), "blocked"); return; }
-      if (n.tagName === "IFRAME" && on("iframes")) void send("iframe", u, JSON.stringify(visible(n)), "iframes", "sub_frame");
-    }
-    scan(n);
-  })));
-  observer.observe(document, {childList: true, subtree: true});
+  const observer = new MutationObserver(ms => ms.forEach(r => {
+    if (r.type === "attributes") { seen.delete(r.target); check(r.target); return; }
+    r.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); });
+  }));
+  observer.observe(document, {childList: true, subtree: true, attributes: true, attributeFilter: ATTRS});
   document.addEventListener("DOMContentLoaded", () => scan(document), {once: true});
 
   // Ne retourne une promesse que pour nos messages : sinon Firefox prend cette réponse vide pour la réponse officielle.

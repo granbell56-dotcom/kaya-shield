@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   // Valeurs par défaut tant que page-guard n'a pas transmis la configuration.
-  let cfg = {active: true, modules: {}, allow: [], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"]};
+  let cfg = {active: true, lockCache: false, modules: {}, allow: [], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"]};
   window.addEventListener("kaya-shield-config", ev => { try { cfg = {...cfg, ...JSON.parse(ev.detail)}; } catch {} });
 
   const sig = /\/(pagead|gampad|adserver|popunder)(\/|\.|$)/i;
@@ -42,6 +42,28 @@
     if (block) { notify("popup", u || "about:blank"); return null; }
     return realOpen.call(this, url, ...rest);
   };
+
+  // Sites autorisés : interdiction de créer ou remplir des caches (Cache Storage) et d'enregistrer des service workers.
+  try {
+    let lastNote = -1e9;
+    const deny = what => {
+      const t = performance.now();
+      if (t - lastNote > 5000) { lastNote = t; notify("cache", location.href); }
+      return Promise.reject(new DOMException("Blocked by KAYA Shield: " + what, "SecurityError"));
+    };
+    if (typeof CacheStorage !== "undefined") {
+      const open = CacheStorage.prototype.open;
+      CacheStorage.prototype.open = function (...a) { return cfg.lockCache ? deny("caches.open") : open.apply(this, a); };
+    }
+    if (typeof Cache !== "undefined") for (const k of ["put", "add", "addAll"]) {
+      const orig = Cache.prototype[k];
+      if (orig) Cache.prototype[k] = function (...a) { return cfg.lockCache ? deny("cache." + k) : orig.apply(this, a); };
+    }
+    if (typeof ServiceWorkerContainer !== "undefined") {
+      const reg = ServiceWorkerContainer.prototype.register;
+      ServiceWorkerContainer.prototype.register = function (...a) { return cfg.lockCache ? deny("serviceWorker.register") : reg.apply(this, a); };
+    }
+  } catch {}
 
   // Note : assign/replace sont des propriétés non modifiables de l'instance `location` (LegacyUnforgeable),
   // elles ne peuvent pas être interceptées depuis Location.prototype. Les redirections sont couvertes

@@ -58,7 +58,7 @@
   let t = null;
   const soon = () => { if (!t) t = setTimeout(() => { t = null; void refresh(); }, 1000); };
   // Preuve visible : une notification brève à chaque élément réellement neutralisé.
-  const labels = {popup: "Pop-up bloqué", redirect: "Redirection bloquée", tracker: "Pisteur bloqué", resource: "Élément publicitaire retiré", iframe: "Cadre retiré", ad: "Publicité bloquée", signature: "Publicité bloquée", domain: "Domaine bloqué"};
+  const labels = {popup: "Pop-up bloqué", redirect: "Redirection bloquée", tracker: "Pisteur bloqué", resource: "Élément publicitaire retiré", iframe: "Cadre retiré", ad: "Publicité bloquée", signature: "Publicité bloquée", domain: "Domaine bloqué", cache: "Écriture en cache refusée"};
   const recent = new Map();
   function toast(ev) {
     const key = (ev.category || "") + (ev.domain || ev.url || "");
