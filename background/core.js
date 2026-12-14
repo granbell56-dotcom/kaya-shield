@@ -43,7 +43,8 @@ async function syncDnr() {
     await api.declarativeNetRequest.updateEnabledRulesets(on ? {enableRulesetIds: ["ads"]} : {disableRulesetIds: ["ads"]});
     // Les domaines autorisés par l'utilisateur sont exemptés via des règles dynamiques.
     const old = await api.declarativeNetRequest.getDynamicRules();
-    const allowRules = cfg.allow.filter(d => d.includes(".")).slice(0, 200).map((d, i) => ({id: 1000 + i, priority: 10, action: {type: "allowAllRequests"}, condition: {requestDomains: [d.replace(/^\*\./, "")], resourceTypes: ["main_frame", "sub_frame"]}}));
+    // "allow" = ne jamais bloquer les requêtes VERS ce domaine (la page se charge), mais les requêtes de cette page vers des pubs restent filtrées.
+    const allowRules = cfg.allow.filter(d => d.includes(".")).slice(0, 200).map((d, i) => ({id: 1000 + i, priority: 10, action: {type: "allow"}, condition: {requestDomains: [d.replace(/^\*\./, "")]}}));
     const extraBlock = cfg.block.filter(d => !BASE.block.includes(d) && d.includes(".")).slice(0, 500).map((d, i) => ({id: 5000 + i, priority: 1, action: {type: "block"}, condition: {requestDomains: [d.replace(/^\*\./, "")]}}));
     // Domaines de la liste intégrée retirés par l'utilisateur : le jeu statique les bloquerait encore, on les ré-autorise.
     const unblock = BASE.block.filter(d => !cfg.block.includes(d)).map((d, i) => ({id: 3000 + i, priority: 2, action: {type: "allow"}, condition: {requestDomains: [d]}}));
