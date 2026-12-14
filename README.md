@@ -19,3 +19,5 @@ Environ 50 000 domaines publicitaires (bloqués au niveau réseau) et 13 000 sé
 
 ## Limites importantes
 Ce n’est pas un bloqueur universel comparable à un moteur de filtrage dédié. L’API Firefox/MV3 peut refuser `webRequestBlocking`; le tableau de bord ne doit pas présenter une simple détection comme blocage effectif. Une iframe externe, les pages privilégiées et les contenus inaccessibles restent hors inspection. Aucune extension ne peut garantir la neutralisation de toute publicité ou tracking. Un hôte inconnu n’est pas bloqué automatiquement. Vérifier la console d’erreurs Firefox et les faux positifs avant usage.
+
+Dev by Granbell56
