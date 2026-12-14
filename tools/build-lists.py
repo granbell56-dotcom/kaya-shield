@@ -15,7 +15,11 @@ SRC = {
 SAFE = {"youtube.com", "googlevideo.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com",
         "google.com", "github.com", "githubusercontent.com", "localhost", "local", "broadcasthost"}
 BASE = ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com",
-        "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com"]
+        "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com", "korbo.fr"]
+# Source unique : le tableau ADDED_BLOCK de background/core.js (liste de l'utilisateur, non filtrée par SAFE).
+_core = (ROOT / "background/core.js").read_text(encoding="utf-8")
+_m = re.search(r"const ADDED_BLOCK = \[(.*?)\n\];", _core, re.S)
+USER = re.findall(r'"([^"]+)"', re.sub(r"//[^\n]*", "", _m.group(1))) if _m else []
 
 def get(k):
     return subprocess.run(["curl", "-sSf", "-m", "90", SRC[k]], capture_output=True, text=True, check=True).stdout
@@ -23,7 +27,7 @@ def get(k):
 DOM = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 def ok(d): return bool(DOM.match(d)) and not any(d == s or d.endswith("." + s) for s in SAFE)
 
-domains = set(BASE)
+domains = set(BASE) | set(USER)
 for line in get("adaway").splitlines():
     p = line.split("#")[0].split()
     if len(p) >= 2 and p[0] in ("127.0.0.1", "0.0.0.0") and ok(p[1].lower()): domains.add(p[1].lower())

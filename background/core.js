@@ -1,7 +1,39 @@
 /* KAYA Shield background : paramètres persistants, journalisation groupée, DNR + webRequest (journal). */
 "use strict";
 const api = globalThis.browser;
-const BASE = {enabled: true, mode: "AUTO", modules: {network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true}, allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com", "korbo.fr"], customRules: [], logs: [], stats: {analyzed: 0, blocked: 0, observed: 0}};
+const ADDED_BLOCK = [
+  // Google Ads / AdSense / Ad Manager
+  "doubleclick.com", "doubleclick.net", "googleadsserving.cn", "googleadapis.com", "googlesyndication.com", "googleadservices.com", "googletagmanager.com", "adservice.google.com", "pagead.l.google.com", "partnerad.l.google.com", "googletagservices.com", "2mdn.net", "www.googleadservices.com", "pagead2.googlesyndication.com", "connect.pagead2.googlesyndication.com", "ad.doubleclick.net", "ade.googlesyndication.com", "googleads.g.doubleclick.net", "stats.g.doubleclick.net", "fls.doubleclick.net", "www.google-analytics.com", "analytics.google.com", "merchant-center-analytics.goog", "cct.google",
+  // Réseaux publicitaires et plateformes d'enchères connus
+  "amazon-adsystem.com", "criteo.com", "criteo.net", "rubiconproject.com", 
+  "pubmatic.com", "openx.net", "openx.com", "casalemedia.com",
+  "advertising.com", "bidswitch.net", "smartadserver.com", "33across.com",
+  "sharethrough.com", "yieldmo.com", "media.net", "serving-sys.com",
+  "adsrvr.org", "adform.net", "adform.com", "undertone.com",
+  "triplelift.com", "contextweb.com", "teads.tv", "gumgum.com",
+  "sovrn.com", "conversantmedia.com", "indexww.com",
+  "improvedigital.com", "adsymptotic.com", 
+
+  // Réseaux publicitaires Xandr/AppNexus | Non exhaustif, mais couvre les domaines principaux utilisés par AppNexus/Xandr pour la publicité programmatique. ( Parent *.adnxs.com , appnexus.com , xandr.com )
+  "adnxs.com", "adnxs.net", "adnxs-simple.com", "appnexus.com", "xandr.com", "a.adnxs.com", "b.adnxs.com", "c.adnxs.com", "d.adnxs.com", "ib.adnxs.com", "secure.adnxs.com", "cdn.adnxs.com", "go.adnxs.com", "acdn.adnxs.com", "adnxs-ssp.com", "nym1.adnxs.com", "nym2.adnxs.com", "nym3.adnxs.com", "nym4.adnxs.com", "nym5.adnxs.com", "nym6.adnxs.com", "nym7.adnxs.com", "nym8.adnxs.com", "nym9.adnxs.com", "nym10.adnxs.com", "nym1-ib.adnxs.com", "nym2-ib.adnxs.com", "nym3-ib.adnxs.com", "nym4-ib.adnxs.com", "nym5-ib.adnxs.com", "nym6-ib.adnxs.com", "nym7-ib.adnxs.com", "nym8-ib.adnxs.com", "nym9-ib.adnxs.com", "nym10-ib.adnxs.com", "secure-nym.adnxs.com", "secure-ams.adnxs.com", "ams1-ib.adnxs.com", "sin1-ib.adnxs.com",
+  
+  // Réseaux pop-under / push / natifs, courtiers de données et pisteurs publicitaires connus (ajout v3)
+  "juicyads.com", "trafficstars.com", "admaven.com", "evadav.com", "plugrush.com", "quantserve.com", "adriver.ru", "smi2.net",
+  "mytarget.ru", "inmobi.com", "chartboost.com", "clickadilla.com", "profitablegatecpm.com", "highperformanceformat.com", "effectivegatecpm.com", "displayvertising.com",
+  "adsco.re", "ad-delivery.net", "adtrafficquality.google", "rlcdn.com", "bluekai.com", "krxd.net", "demdex.net", "everesttech.net",
+  "mathtag.com", "rfihub.com", "turn.com", "bidr.io", "ml314.com", "agkn.com", "crwdcntrl.net", "exelator.com",
+  "eyeota.net", "tapad.com", "liadm.com", "id5-sync.com", "3lift.com", "sitescout.com", "lkqd.net", "spotxchange.com",
+  "spotx.tv", "springserve.com", "stickyadstv.com", "freewheel.tv", "zemanta.com", "nativo.com", "connatix.com", "primis.tech",
+  "sekindo.com", "adcash.com", "clickadu.com", "hilltopads.net", "monetag.com", "a-ads.com", "bidvertiser.com", "revcontent.com",
+  "mgid.com", "adskeeper.com", "zeropark.com", "ad-maven.com", "richads.com", "galaksion.com", "adspyglass.com", "ero-advertising.com",
+  "realsrv.com", "exosrv.com", "exdynsrv.com", "scorecardresearch.com", "moatads.com", "adsafeprotected.com", "doubleverify.com",
+
+  // Sites pornographiques connus (liste non exhaustive)
+  
+  "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "tube8.com", "spankbang.com", "chaturbate.com", "livejasmin.com", "stripchat.com", "onlyfans.com", "brazzers.com", "realitykings.com", "bangbros.com", "naughtyamerica.com", "myfreecams.com", "camsoda.com", "manyvids.com", "rule34.xxx", "eporner.com", "porntube.com", "sex.com", "xhamsterlive.com",
+];
+
+const BASE = {enabled: true, mode: "AUTO", modules: {network: true, ads: true, redirects: true, popups: true, iframes: true, scripts: true, workers: true, cache: true}, allow: ["anime-sama", "googlevideo.com", "youtube.com", "ytimg.com", "gstatic.com", "googleapis.com", "recaptcha.net", "cloudflare.com"], block: ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popcash.net", "popads.net", "propellerads.com", "onclicka.com", "trafficjunky.net", "exoclick.com", "adsterra.com", "korbo.fr", ...ADDED_BLOCK], blockListVersion: 3, customRules: [], logs: [], stats: {analyzed: 0, blocked: 0, observed: 0}};
 let cfg = {...BASE, modules: {...BASE.modules}, stats: {...BASE.stats}};
 const domain = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ""; } };
 // Une règle sans point (ex. "anime-sama") est comparée à chaque libellé du nom d'hôte.
@@ -22,8 +54,13 @@ async function init() {
   const d = await api.storage.local.get(Object.keys(BASE));
   cfg = {...BASE, ...d, modules: {...BASE.modules, ...d.modules}, stats: {...BASE.stats, ...d.stats},
     logs: Array.isArray(d.logs) ? d.logs : [], allow: Array.isArray(d.allow) ? d.allow : BASE.allow,
-    block: Array.isArray(d.block) ? d.block : BASE.block, customRules: Array.isArray(d.customRules) ? d.customRules : []};
-  await api.storage.local.set({block: cfg.block, allow: cfg.allow, enabled: cfg.enabled, mode: cfg.mode});
+    block: Array.isArray(d.block) ? d.block : BASE.block, customRules: Array.isArray(d.customRules) ? d.customRules : [],
+    blockListVersion: Number(d.blockListVersion) || 0};
+  if (cfg.blockListVersion < BASE.blockListVersion) {
+    cfg.block = [...new Set([...cfg.block, ...ADDED_BLOCK])];
+    cfg.blockListVersion = BASE.blockListVersion;
+  }
+  await api.storage.local.set({block: cfg.block, allow: cfg.allow, enabled: cfg.enabled, mode: cfg.mode, blockListVersion: cfg.blockListVersion});
   await syncDnr();
 }
 const ready = init();
@@ -43,12 +80,16 @@ async function syncDnr() {
     await api.declarativeNetRequest.updateEnabledRulesets(on ? {enableRulesetIds: ["ads"]} : {disableRulesetIds: ["ads"]});
     // Les domaines autorisés par l'utilisateur sont exemptés via des règles dynamiques.
     const old = await api.declarativeNetRequest.getDynamicRules();
+    // Priorités DNR : allow explicite (10) > exception de retrait (6) > blocage configuré (5) selon la règle correspondante.
     // "allow" = ne jamais bloquer les requêtes VERS ce domaine (la page se charge), mais les requêtes de cette page vers des pubs restent filtrées.
     const allowRules = cfg.allow.filter(d => d.includes(".")).slice(0, 200).map((d, i) => ({id: 1000 + i, priority: 10, action: {type: "allow"}, condition: {requestDomains: [d.replace(/^\*\./, "")]}}));
-    const extraBlock = cfg.block.filter(d => !BASE.block.includes(d) && d.includes(".")).slice(0, 500).map((d, i) => ({id: 5000 + i, priority: 1, action: {type: "block"}, condition: {requestDomains: [d.replace(/^\*\./, "")]}}));
+    const configuredBlock = [...new Set(cfg.block)]
+      .filter(d => typeof d === "string" && d.includes("."))
+      .slice(0, 500)
+      .map((d, i) => ({id: 5000 + i, priority: 5, action: {type: "block"}, condition: {requestDomains: [d.trim().toLowerCase().replace(/^\*\./, "")]}}));
     // Domaines de la liste intégrée retirés par l'utilisateur : le jeu statique les bloquerait encore, on les ré-autorise.
-    const unblock = BASE.block.filter(d => !cfg.block.includes(d)).map((d, i) => ({id: 3000 + i, priority: 2, action: {type: "allow"}, condition: {requestDomains: [d]}}));
-    await api.declarativeNetRequest.updateDynamicRules({removeRuleIds: old.map(r => r.id), addRules: on ? [...allowRules, ...unblock, ...extraBlock] : []});
+    const unblock = BASE.block.filter(d => !cfg.block.includes(d)).map((d, i) => ({id: 3000 + i, priority: 6, action: {type: "allow"}, condition: {requestDomains: [d]}}));
+    await api.declarativeNetRequest.updateDynamicRules({removeRuleIds: old.map(r => r.id), addRules: on ? [...allowRules, ...unblock, ...configuredBlock] : []});
   } catch (e) { console.error("KAYA Shield: DNR indisponible", e); }
 }
 
