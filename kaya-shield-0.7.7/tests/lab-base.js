@@ -1,1 +1,0 @@
-window.labCases=[];window.labFinish=()=>{const out=document.getElementById("out");out.textContent="";for(const [name,desc,fn] of window.labCases){let ok=false;try{ok=!!fn()}catch{}const row=document.createElement("div");row.className=ok?"pass":"fail";row.textContent=(ok?"PASS ":"FAIL ")+name+": "+desc;out.append(row)}};
