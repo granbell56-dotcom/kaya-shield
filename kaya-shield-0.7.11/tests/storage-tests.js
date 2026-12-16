@@ -1,0 +1,1 @@
+window.labCases.push(["storage","storage write remains non-destructive",()=>{localStorage.setItem("kaya-lab","ok");const ok=localStorage.getItem("kaya-lab")==="ok";localStorage.removeItem("kaya-lab");return ok}]);
